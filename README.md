@@ -18,6 +18,11 @@ Optional:
   versions (e.g. `Actions` and `CheckpointAssessments` are only on `2.0`), so a
   tenant with data on both versions needs one tap-aptem instance configured per
   version.
+- `episodes_lookback_days`: number of days before the bookmark to sync
+  `Episodes` again, e.g. `30`. Aptem changes some episode fields without
+  updating `UpdatedDate`, so an incremental sync misses those changes unless it
+  goes back over recent episodes. The window never starts before `start_date`,
+  and only episodes with an `UpdatedDate` in the window sync again.
 
 Example config:
 

@@ -370,3 +370,73 @@ def test_sync_gets_every_record_when_a_page_end_changes(monkeypatch, capsys):
     records = _sync(tap, capsys)
 
     assert {record["Id"] for record in records} == {1, 2, 3, 4}  # noqa: S101
+
+
+@pytest.mark.parametrize(
+    ("stream_name", "episodes_lookback_days", "start_date", "expected_ids"),
+    [
+        pytest.param("Episodes", None, None, [4, 5], id="no lookback window"),
+        pytest.param("Episodes", 30, None, [2, 3, 4, 5], id="lookback window"),
+        pytest.param(
+            "Episodes",
+            30,
+            "2026-02-01T00:00:00Z",
+            [3, 4, 5],
+            id="start date in window",
+        ),
+        pytest.param("Tasks", 30, None, [4, 5], id="other stream"),
+    ],
+)
+def test_episodes_sync_again_lookback_window(  # noqa: PLR0913, PLR0917
+    monkeypatch, capsys, stream_name, episodes_lookback_days, start_date, expected_ids
+):
+    """Sync again the episodes of the configured days before the bookmark."""
+    episodes = [
+        {"Id": 1, "UpdatedDate": "2026-01-29T00:00:00+00:00"},
+        {"Id": 2, "UpdatedDate": "2026-01-30T00:00:00+00:00"},
+        {"Id": 3, "UpdatedDate": "2026-02-15T00:00:00+00:00"},
+        {"Id": 4, "UpdatedDate": "2026-03-01T00:00:00+00:00"},
+        {"Id": 5, "UpdatedDate": "2026-03-02T00:00:00+00:00"},
+    ]
+
+    def discover_streams(tap):
+        stream = AptemODataStream(
+            tap,
+            name=stream_name,
+            schema={
+                "properties": {
+                    "Id": {"type": "integer"},
+                    "UpdatedDate": {"type": ["string", "null"], "format": "date-time"},
+                },
+            },
+            path=f"/{stream_name}",
+        )
+        stream.primary_keys = ("Id",)
+        stream.replication_key = "UpdatedDate"
+        stream.requests_session.mount("https://", ReviewsAdapter(episodes))
+        return [stream]
+
+    monkeypatch.setattr(TapAptem, "discover_streams", discover_streams)
+    config = {"tenant_name": "tenant", "api_token": "token"}
+
+    if episodes_lookback_days:
+        config["episodes_lookback_days"] = episodes_lookback_days
+
+    if start_date:
+        config["start_date"] = start_date
+
+    tap = TapAptem(
+        config=config,
+        state={
+            "bookmarks": {
+                stream_name: {
+                    "replication_key": "UpdatedDate",
+                    "replication_key_value": "2026-03-01T00:00:00+00:00",
+                },
+            },
+        },
+    )
+
+    records = _sync(tap, capsys)
+
+    assert [record["Id"] for record in records] == expected_ids  # noqa: S101

@@ -23,3 +23,5 @@ plugins:
     - name: api_token
     - name: tenant_name
     - name: start_date
+    - name: episodes_lookback_days
+      kind: integer

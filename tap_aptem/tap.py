@@ -58,6 +58,16 @@ class TapAptem(Tap):
                 "needs one tap-aptem instance configured per version."
             ),
         ),
+        th.Property(
+            "episodes_lookback_days",
+            th.IntegerType(minimum=0),
+            description=(
+                "Number of days before the bookmark to sync `Episodes` again, e.g. "
+                "30. Aptem changes some episode fields without updating "
+                "`UpdatedDate`, and a lookback window syncs those changes on the next "
+                "incremental sync."
+            ),
+        ),
     ).to_dict()
 
     @override

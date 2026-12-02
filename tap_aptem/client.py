@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -152,6 +153,35 @@ class AptemODataStream(RESTStream):
             yield from super().get_records(context)
         except _ResumableAPIError as e:
             self.logger.warning(e)
+
+    @override
+    def get_starting_timestamp(self, context):
+        starting_timestamp = super().get_starting_timestamp(context)
+        lookback_days = (
+            self.config.get("episodes_lookback_days")
+            if self.name == "Episodes"
+            else None
+        )
+
+        # Aptem changes some episode fields without updating `UpdatedDate`, so sync the
+        # episodes of the lookback window before the bookmark again to pick those up
+        if starting_timestamp is None or not lookback_days:
+            return starting_timestamp
+
+        starting_timestamp -= dt.timedelta(days=lookback_days)
+
+        # never sync from before the start date
+        if start_date := self.config.get("start_date"):
+            start_timestamp = dt.datetime.fromisoformat(
+                start_date.replace("Z", "+00:00")
+            )
+
+            if not start_timestamp.tzinfo:
+                start_timestamp = start_timestamp.replace(tzinfo=dt.timezone.utc)
+
+            starting_timestamp = max(starting_timestamp, start_timestamp)
+
+        return starting_timestamp
 
     @override
     def get_new_paginator(self):
